@@ -10,6 +10,10 @@ Public resources from the Arkbridge project. Tools, workflows, and lessons learn
 |------|------|
 | [ark-ship](ark-ship/) | 给编程智能体用的结构化提交前检查流程（`/ship`）。管线意识 + 文档同步 + 安全审计 + 自省。 |
 | | A structured pre-commit ship flow for coding agents. Pipeline awareness + doc sync + security audit + self-review. |
+| [ark-checkpoint](ark-checkpoint/) | 给编程智能体用的写前检查点协议（`/checkpoint`）。不可逆动作前落盘 + 上下文压缩/断线安全恢复。 |
+| | A write-ahead checkpoint protocol for coding agents. Pre-action journaling + safe recovery after compaction or interruption. |
+| [ark-followup](ark-followup/) | 给编程智能体用的收尾复查要点流程（`/followup`）。`/ship` 后、`/compact` 前沉淀带绝对日期与只读验证命令的复查清单。 |
+| | A post-ship / pre-compact follow-up recorder for coding agents. Append-only wrap-up + dated read-only verification checks + shared-write index discipline. |
 
 ## 关于 Arkbridge / About
 
