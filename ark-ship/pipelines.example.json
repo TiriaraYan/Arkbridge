@@ -1,6 +1,6 @@
 {
   "_doc": "Pipeline registry: maps file paths to pipelines, their docs, and their rules. This is the single source of truth for 'which file belongs to which pipeline.' The /ship flow and map_pipelines.py consume this file.",
-  "_setup": "Copy this file to .claude/pipelines.json in your project root and customize it. The 'paths' field uses glob patterns relative to the project root. A file can match multiple pipelines (that's normal). The 'criticality' field (high/normal/low) controls how aggressively /ship triggers code review — a single-file change to a 'high' pipeline triggers review. Optional: 'group' organizes pipelines into categories; 'parent' marks a child that specializes a broader pipeline (map_pipelines.py labels the parent as 'inherited' when both match). See README.md for details.",
+  "_setup": "Copy this file to .claude/pipelines.json in your project root and customize it. 'paths' defines the owning pipeline (prefer one unique owner per file). Optional 'dependency_paths' marks pipelines that use or depend on a file without owning it (map_pipelines.py prints them as 'dependency', and /ship treats owner ∪ dependency as touched). 'criticality' (high/normal/low) controls review tier — even a single-file change to a 'high' pipeline triggers deep review. Optional 'rule_files' points to standalone rule markdown files (reviewers Read each in full and report 'Rules read:'). See README.md for details.",
   "pipelines": {
     "frontend": {
       "summary": "UI components, pages, and client-side logic",
@@ -14,10 +14,14 @@
         "src/App.*",
         "public/**"
       ],
+      "dependency_paths": [
+        "src/api/**"
+      ],
       "docs": [
         "docs/frontend.md"
       ],
       "external_docs": [],
+      "rule_files": [],
       "rules": [
         "New pages must be added to the router",
         "Shared components go in src/components/common/, page-specific ones stay in the page directory"
@@ -35,10 +39,15 @@
         "src/middleware/**",
         "src/controllers/**"
       ],
+      "dependency_paths": [
+        "src/auth/**",
+        "src/models/**"
+      ],
       "docs": [
         "docs/api.md"
       ],
       "external_docs": [],
+      "rule_files": [],
       "rules": [
         "New endpoints must have authentication middleware unless explicitly public",
         "API changes need corresponding OpenAPI/Swagger doc updates",
@@ -62,6 +71,7 @@
         "docs/database.md"
       ],
       "external_docs": [],
+      "rule_files": [],
       "rules": [
         "Every schema change needs a migration file",
         "Migrations must be idempotent (safe to re-run)",
@@ -86,6 +96,7 @@
         "docs/deployment.md"
       ],
       "external_docs": [],
+      "rule_files": [],
       "rules": [
         "Ports bind 127.0.0.1 unless intentionally public",
         "New containers must have mem_limit set",
@@ -97,16 +108,18 @@
     "auth": {
       "summary": "Authentication and authorization",
       "group": "server",
-      "parent": "api",
       "criticality": "high",
       "paths": [
-        "src/auth/**",
+        "src/auth/**"
+      ],
+      "dependency_paths": [
         "src/middleware/auth*"
       ],
       "docs": [
         "docs/auth.md"
       ],
       "external_docs": [],
+      "rule_files": [],
       "rules": [
         "Token/session handling changes need extra security review",
         "Never log or expose tokens in error messages",

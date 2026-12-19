@@ -23,12 +23,11 @@
 `/ship` 的核心设计是：**每次提交前，先识别"这次改动触碰了哪条管线"，然后按那条管线的规则检查**。
 
 这通过一个注册表文件，例如 `.claude/pipelines.json` 实现——它记录：
-- **paths**：哪些文件属于这条管线（glob 匹配）
+- **paths**：哪些文件由这条管线**归属拥有**（`owner`，推荐每个文件归属唯一主责管线）
+- **dependency_paths**（可选）：哪些文件虽不归这条管线所有，但会被它依赖/使用（`dependency`；`/ship` 会把 `owner ∪ dependency` 都视作受影响管线）
 - **docs**：这条管线对应哪些文档（改了代码要检查文档是否过时）
-- **rules**：这条管线有什么特殊规则（比如"数据库改动必须有 migration 文件"）
+- **rules / rule_files**：这条管线有什么特殊规则（支持内联字符串数组，也支持独立 `.claude/rules/*.md` 规则文件——审查 agent 必须全文读完并回报 `Rules read:`）
 - **keywords**：关键词，用于在日志 / issue / changelog 里检索相关条目
-
-一个文件可以同时命中多条管线——这是正常的（比如一个 auth middleware 既属于 `api` 也属于 `auth`）。
 
 ### 文档分层同步
 
@@ -50,7 +49,7 @@
 
 ```bash
 mkdir -p .claude/commands
-cp claude-ship/commands/ship.md .claude/commands/
+cp ark-ship/commands/ship.md .claude/commands/
 ```
 
 装完就能用 `/ship` 了。没有 `pipelines.json` 时，管线映射步骤会回退到手动判断。
@@ -58,15 +57,16 @@ cp claude-ship/commands/ship.md .claude/commands/
 ### 完整安装（推荐，5 分钟）
 
 ```bash
-# 1. 复制 skill 和脚本
+# 1. 复制 skill、脚本和独立审查 agent
 mkdir -p .claude/commands .claude/scripts .claude/agents
 
-cp claude-ship/commands/ship.md    .claude/commands/
-cp claude-ship/scripts/map_pipelines.py .claude/scripts/
-cp claude-ship/agents/security-auditor.md .claude/agents/
+cp ark-ship/commands/ship.md             .claude/commands/
+cp ark-ship/scripts/map_pipelines.py     .claude/scripts/
+cp ark-ship/agents/code-reviewer.md      .claude/agents/
+cp ark-ship/agents/security-auditor.md   .claude/agents/
 
 # 2. 创建管线注册表
-cp claude-ship/pipelines.example.json .claude/pipelines.json
+cp ark-ship/pipelines.example.json .claude/pipelines.json
 # 然后编辑 .claude/pipelines.json，按你的项目结构填写
 ```
 
@@ -211,8 +211,10 @@ cp claude-ship/pipelines.example.json .claude/pipelines.json
 `/ship` 不是孤立的——它是一个更大的工作流程的"收口"环节。完整的生命周期是：
 
 ```
-接到任务 → 判规模 → (大活: 设计 review) → 实现 (边写边验) → /ship
+接到任务 → 判规模 → (大活: 设计 review) → 实现 (边写边验，长任务用 /checkpoint 护航) → /ship → (有跨天复查项: /followup)
 ```
+
+> 配套 skill：任务进行中的写前断点恢复见 [ark-checkpoint](../ark-checkpoint/)，提交后的延期复查清单见 [ark-followup](../ark-followup/)。
 
 ### 1. 判规模
 
@@ -249,22 +251,26 @@ cp claude-ship/pipelines.example.json .claude/pipelines.json
 ```
 .claude/
 ├── commands/
-│   └── ship.md                # /ship 命令本体（Claude 按这个流程走）
+│   └── ship.md                # /ship 命令本体（agent 按这个流程走）
 ├── scripts/
-│   └── map_pipelines.py       # 文件→管线自动映射器
+│   └── map_pipelines.py       # 文件→管线 / 规则文件 / 测试消费端自动映射器
 ├── agents/
-│   └── security-auditor.md    # 独立安全审计 agent（Step 3 用）
+│   ├── code-reviewer.md       # 独立逻辑审查 agent（Step 3 与安全审计并行）
+│   └── security-auditor.md    # 独立安全 + 健壮性审计 agent（Step 3 用）
 └── pipelines.json             # 管线注册表（你的项目结构）
 ```
 
 ### commands/ship.md
-`/ship` 的流程定义。Claude 读这个文件来知道该走哪些步骤、按什么顺序、每步检查什么。
+`/ship` 的流程定义。agent 读这个文件来知道该走哪些步骤、按什么顺序、每步检查什么（含最终树复审闭环、带外基线检查、push-is-activatable 策略与三问自省）。
 
 ### scripts/map_pipelines.py
-接收 `git status --short` 的输出，根据 `pipelines.json` 的 glob 规则自动匹配每个文件属于哪条管线。输出：每条被触碰的管线 + 对应的文档 + 规则。不在任何管线里的文件会归到 "unregistered"——提示你考虑是否补注册。
+接收 `git status --short` 或路径列表，根据 `pipelines.json`（及可选的 `.claude/rules/**/*.md`）自动输出四类信息：每条受影响管线（区分 `owner` / `dependency`）、需全文阅读的 `RULE_FILE:` 列表、引用改动源码的 `test consumers` 定向测试候选列表，以及未注册的 `unregistered` 文件。
+
+### agents/code-reviewer.md
+只读的独立逻辑审查 agent，在 Step 3 与 `security-auditor` 并行运行。覆盖 6 项清单：意图对齐、Spec 逐项对齐（专抓「只做底层没接消费端」）、空转死路径、按符号全扫消费端、核查编造机制注释、以及 `patch-by-instance` 简化，并强制输出覆盖率声明与 `Rules read:` 对账行。
 
 ### agents/security-auditor.md
-一个只读的安全审计 agent。`/ship` Step 3 会把它当作独立的"第二双眼睛"——它没有写过这些代码，所以能冷静地审。它只输出 findings，不做任何修改。10 项检查清单覆盖：密钥泄露、注入、错误处理、认证、端口绑定、阻塞 IO、内存纪律、import 验证等。
+只读的独立安全与健壮性审计 agent，没有写过这段代码，冷静审 diff。11 项检查清单覆盖：密钥泄露、凭据外发（去向校验）、注入、错误处理、认证、端口绑定、阻塞 IO、内存纪律、import 验证等，并同步核查管线专属规则与 `Rules read:`。
 
 ### pipelines.json
 你的项目"地图"。告诉 `/ship`：这个项目有哪些管线，每条管线管哪些文件、对应哪些文档、有什么规则。
@@ -297,15 +303,9 @@ cp claude-ship/pipelines.example.json .claude/pipelines.json
 python3 -c "import ast; ast.parse(open('$1').read())" 2>&1
 ```
 
-### 与 /code-review 配合
+### 与并行双审 + 最终树复审配合
 
-`/ship` Step 2.5 按改动**难度**（不是文件数）给代码审查定档：逻辑 / 契约 / 高风险管线 / 跨模块耦合 → 深审，形态清理 / 同型批改 / 字段增补 → 轻审，纯文档 → 跳过。两个流程是互补的：
-
-| | /code-review | /ship |
-|---|---|---|
-| **关注点** | 逻辑正确性、代码质量、设计偏离 | 安全、文档同步、提交纪律 |
-| **什么时候跑** | 除纯文档外每次改动（深审 / 轻审按难度定档） | 每次提交前 |
-| **谁来跑** | 你主动，或 /ship 提醒 | 每次 /ship 自动包含安全扫描 |
+`/ship` Step 2.5 按改动**难度**（不是文件数）一次性定档（`deep` / `light` / `skip`），在 Step 3 并行派发 `code-reviewer`（逻辑 / Spec / 消费端 / 注释防伪）和 `security-auditor`（安全 / 凭据外发 / 健壮性 / 管线规则）。修完 finding 后如果改动触发复审，两个 agent 会对**最终提交树**并行复审（复审可降档用较轻模型）直到共同 PASS，确保落盘的 commit 永远经过完整审查。
 
 ### 团队使用
 
@@ -323,9 +323,9 @@ python3 -c "import ast; ast.parse(open('$1').read())" 2>&1
 
 **commit 粒度**：宁可一个大 commit 也不要一串碎 commit（`fix` → `fix the fix` → `really fix this time`）。碎 commit 链不只是 git history 难看——它让 `git bisect`（二分查 bug）失效，因为中间状态都是坏的。
 
-### 危险命令保护
+### 推送策略与危险命令保护
 
-`/ship` 本身不包含 `git push`——push 是独立的决策，需要用户确认。同样，这些命令在 `/ship` 流程中绝对不应该出现：
+`/ship` Step 5f 遵循 **「安全归机器，时机归人类」**：当所有机械闸门（双审、最终树复审、语法/测试、hooks）全过，且代码满足 `push-is-activatable`（所有前置依赖已到位）时，快进 `git push` 直接完成，只有**服务重启 / 激活时机**交给人决定；而 `force-push` / 非快进 / 改写历史永远停下来问人。同样，以下命令在 `/ship` 中禁止无确认执行：
 
 - `git add .` / `git add -A` → 用 `git add <file>` 逐文件加
 - `git reset --hard` → 可能丢掉别人的改动
@@ -472,4 +472,4 @@ Session 结束时忘了 commit → 下一个 session 打开看到一堆脏文件
 
 ## License
 
-[CC BY-NC-SA 4.0](../../LICENSE) — 署名-非商业性使用-相同方式共享。可以自由使用和修改，但不可商用，二次分发需保持相同协议。
+[CC BY-NC-SA 4.0](../LICENSE) — 署名-非商业性使用-相同方式共享。可以自由使用和修改，但不可商用，二次分发需保持相同协议。
