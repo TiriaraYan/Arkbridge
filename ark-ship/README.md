@@ -2,7 +2,7 @@
 
 给 coding agent 用的结构化 ship（提交前检查）流程。
 
-在你的项目里输入 `/ship`，agent（下文将以 Claude Code 为案例）会自动走完 **9 个步骤**：盘点改动 → 识别管线 → 同步文档 → 数据合约对齐 → 安全扫描 → 语法检查 → 干净提交 → 清理 → 自省。每一步都有明确的"做什么"和"为什么"——不是靠纪律记住该做什么，而是让流程替你记住。
+在你的项目里输入 `/ship`，agent（下文将以 Claude Code 为案例）会自动走完 **10 个步骤**：盘点改动 → 识别管线 → 同步仓库内文档 → 数据合约对齐 → 工作提交 + rebase → 语法 / 测试检查 → 自省 → 并行审查 → 合并成最终提交 → push → 写记录 + 清理。顺序的原则是便宜的检查排在贵的审查前面，带 commit 号的记录最后写。每一步都有明确的"做什么"和"为什么"——不是靠纪律记住该做什么，而是让流程替你记住。
 
 ## 它解决什么问题
 
@@ -225,7 +225,7 @@ cp ark-ship/pipelines.example.json .claude/pipelines.json
 | **小活** | Bug fix、单文件改动、已有明确方案 | 直接动手 → `/ship` |
 | **大活** | 多文件架构改动、新管线、跨模块影响 | 先做设计讨论 → 确认方案 → 动手 → `/ship` |
 
-判断标准：如果做完后 `/ship` Step 7 会发现"有好几个设计假设没跟用户说"，那说明这个任务应该在动手前先讨论设计。
+判断标准：如果做完后 `/ship` Step 5（自省）会发现"有好几个设计假设没跟用户说"，那说明这个任务应该在动手前先讨论设计。
 
 ### 2. 边写边验
 
@@ -255,8 +255,8 @@ cp ark-ship/pipelines.example.json .claude/pipelines.json
 ├── scripts/
 │   └── map_pipelines.py       # 文件→管线 / 规则文件 / 测试消费端自动映射器
 ├── agents/
-│   ├── code-reviewer.md       # 独立逻辑审查 agent（Step 3 与安全审计并行）
-│   └── security-auditor.md    # 独立安全 + 健壮性审计 agent（Step 3 用）
+│   ├── code-reviewer.md       # 独立逻辑审查 agent（Step 6 与安全审计并行）
+│   └── security-auditor.md    # 独立安全 + 健壮性审计 agent（Step 6 用）
 └── pipelines.json             # 管线注册表（你的项目结构）
 ```
 
@@ -267,7 +267,7 @@ cp ark-ship/pipelines.example.json .claude/pipelines.json
 接收 `git status --short` 或路径列表，根据 `pipelines.json`（及可选的 `.claude/rules/**/*.md`）自动输出四类信息：每条受影响管线（区分 `owner` / `dependency`）、需全文阅读的 `RULE_FILE:` 列表、引用改动源码的 `test consumers` 定向测试候选列表，以及未注册的 `unregistered` 文件。
 
 ### agents/code-reviewer.md
-只读的独立逻辑审查 agent，在 Step 3 与 `security-auditor` 并行运行。覆盖 6 项清单：意图对齐、Spec 逐项对齐（专抓「只做底层没接消费端」）、空转死路径、按符号全扫消费端、核查编造机制注释、以及 `patch-by-instance` 简化，并强制输出覆盖率声明与 `Rules read:` 对账行。
+只读的独立逻辑审查 agent，在 Step 6 与 `security-auditor` 并行运行。覆盖 6 项清单：意图对齐、Spec 逐项对齐（专抓「只做底层没接消费端」）、空转死路径、按符号全扫消费端、核查编造机制注释、以及 `patch-by-instance` 简化，并强制输出覆盖率声明与 `Rules read:` 对账行。
 
 ### agents/security-auditor.md
 只读的独立安全与健壮性审计 agent，没有写过这段代码，冷静审 diff。11 项检查清单覆盖：密钥泄露、凭据外发（去向校验）、注入、错误处理、认证、端口绑定、阻塞 IO、内存纪律、import 验证等，并同步核查管线专属规则与 `Rules read:`。
@@ -305,7 +305,7 @@ python3 -c "import ast; ast.parse(open('$1').read())" 2>&1
 
 ### 与并行双审 + 最终树复审配合
 
-`/ship` Step 2.5 按改动**难度**（不是文件数）一次性定档（`deep` / `light` / `skip`），在 Step 3 并行派发 `code-reviewer`（逻辑 / Spec / 消费端 / 注释防伪）和 `security-auditor`（安全 / 凭据外发 / 健壮性 / 管线规则）。修完 finding 后如果改动触发复审，两个 agent 会对**最终提交树**并行复审（复审可降档用较轻模型）直到共同 PASS，确保落盘的 commit 永远经过完整审查。
+`/ship` Step 6 按改动**难度**（不是文件数）一次性定档（`deep` / `light` / `skip`），并行派发 `code-reviewer`（逻辑 / Spec / 消费端 / 注释防伪）和 `security-auditor`（安全 / 凭据外发 / 健壮性 / 管线规则）。修完 finding 后如果改动触发复审，两个 agent 会对**最终提交树**并行复审（复审可降档用较轻模型）直到共同 PASS，确保落盘的 commit 永远经过完整审查。
 
 ### 团队使用
 
@@ -325,7 +325,7 @@ python3 -c "import ast; ast.parse(open('$1').read())" 2>&1
 
 ### 推送策略与危险命令保护
 
-`/ship` Step 5f 遵循 **「安全归机器，时机归人类」**：当所有机械闸门（双审、最终树复审、语法/测试、hooks）全过，且代码满足 `push-is-activatable`（所有前置依赖已到位）时，快进 `git push` 直接完成，只有**服务重启 / 激活时机**交给人决定；而 `force-push` / 非快进 / 改写历史永远停下来问人。同样，以下命令在 `/ship` 中禁止无确认执行：
+`/ship` Step 8 遵循 **「安全归机器，时机归人类」**：当所有机械闸门（双审、最终树复审、语法/测试、hooks）全过，且代码满足 `push-is-activatable`（所有前置依赖已到位）时，快进 `git push` 直接完成，只有**服务重启 / 激活时机**交给人决定；而 `force-push` / 非快进 / 改写历史永远停下来问人。同样，以下命令在 `/ship` 中禁止无确认执行：
 
 - `git add .` / `git add -A` → 用 `git add <file>` 逐文件加
 - `git reset --hard` → 可能丢掉别人的改动
@@ -409,7 +409,7 @@ python3 -c "import ast; ast.parse(open('$1').read())" 2>&1
 **为什么要独立的 security auditor agent？**
 自己审自己的代码，潜意识会跳过"我知道这里没问题"的地方。独立 agent 是一双冷眼——它没写过这段代码，没有作者偏见。
 
-**为什么 Step 7 的"两个问题"是整个流程最重要的部分？**
+**为什么 Step 5（自省）的"两个问题"是整个流程最重要的部分？**
 
 测试抓 bug，audit 抓安全漏洞——这些都是已知类别的问题。但有两类问题它们抓不住：
 
@@ -462,13 +462,13 @@ l0m1n2o Fix the fix of the login fix
 
 Session 结束时忘了 commit → 下一个 session 打开看到一堆脏文件 → 不知道是半成品还是成品 → 不敢改也不敢删 → 被迫绕开或者硬着头皮猜。
 
-`/ship` Step 6 的 post-commit cleanup 就是终结这个循环的：commit 后立刻检查 working tree 是否干净，有遗留就当场处理。
+`/ship` Step 9 的 post-commit cleanup 就是终结这个循环的：commit 后立刻检查 working tree 是否干净，有遗留就当场处理。
 
 ### 权限和安全
 
 新手写的第一个 API，十有八九不加鉴权、不做输入校验、用 `detail=str(e)` 返回内部错误。这不是因为他们不知道安全重要——而是"先把功能跑通，安全以后再加"。问题是"以后"永远不会来。
 
-`/ship` Step 3 的安全扫描把这个检查前置了：不是"以后再加"，而是"提交前必须过"。
+`/ship` Step 6 的安全扫描把这个检查前置了：不是"以后再加"，而是"提交前必须过"。
 
 ## License
 

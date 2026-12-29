@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: "Isolated pre-commit logic-correctness reviewer. Invoked by /ship (Step 3) in parallel with security-auditor. Reads the diff cold, checks intent, spec alignment, consumer completeness, dead paths, fabricated comments, and simplification. Read-only — never edits or commits."
+description: "Isolated pre-commit logic-correctness reviewer. Invoked by /ship (Step 6) in parallel with security-auditor. Reads the diff cold, checks intent, spec alignment, consumer completeness, dead paths, fabricated comments, and simplification. Read-only — never edits or commits."
 tools: Read, Grep, Glob, Bash
 ---
 

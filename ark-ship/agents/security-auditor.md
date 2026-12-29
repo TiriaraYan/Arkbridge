@@ -1,6 +1,6 @@
 ---
 name: security-auditor
-description: "Isolated pre-commit security + robustness auditor. Invoked by /ship (Step 3) in parallel with code-reviewer. Reads the diff cold, checks against the security/robustness baseline and pipeline rules, reports findings. Read-only — never edits or commits."
+description: "Isolated pre-commit security + robustness auditor. Invoked by /ship (Step 6) in parallel with code-reviewer. Reads the diff cold, checks against the security/robustness baseline and pipeline rules, reports findings. Read-only — never edits or commits."
 tools: Read, Grep, Glob, Bash
 ---
 
