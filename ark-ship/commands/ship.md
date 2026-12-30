@@ -121,6 +121,8 @@ Include these in the final commit message body (Step 7) and cross-check: does th
 ### Rules compliance (`rules` and `RULE_FILE:` list)
 Verify each inline rule listed for the pipeline — and **read every `RULE_FILE:` from Step 1 in full** — checking that every rule was honored by this change. Rules are project-specific invariants — e.g., "migration files must be idempotent", "API changes need version bump".
 
+Then ask the reverse: did this change add a cross-cutting invariant (a registration surface, an escaping rule, a state machine) that no rule states yet? Registering a new file under a rule's `paths:` only makes the rule load; it does not explain the new mechanism. Draft the missing rule text and propose it in the summary. It is a proposal, not a blocker, and the user decides.
+
 Fix all in-repo gaps BEFORE proceeding.
 
 ---
@@ -556,6 +558,7 @@ Docs:       <what was updated in Steps 2 and 9, or "no updates needed">
 Review:     <deep/light/skip + one-line reason + REVIEW: PASS/FAIL (n warns, n notes)>
 Audit:      <deep/light/skip + AUDIT: PASS/FAIL (n warns, n notes)>
 Rules:      <N/N rule files read, or "inline only">
+Rule text:  <added (user-approved) | proposed: <text> | not needed (<reason>)>
 Final tree: <round N PASS; edits after: none | doc-only | tests-only | generated (<files>)>
 Syntax:     <what was checked, result>
 Tests:      <tier picked (skip/targeted/full) + pass/fail/skip counts + wall time, or "no suite">
