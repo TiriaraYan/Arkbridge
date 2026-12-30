@@ -438,7 +438,7 @@ N=$(git rev-list --count origin/main..HEAD)
 git diff origin/main..HEAD --quiet
 ```
 
-Exit 0 means the commits mutually revert — N commits, zero net change. Warn: "N=X commits, diff net-zero. Push milestone anyway? [y/N]" default No. Answer No → abort (the "shipment" is empty). Answer Yes → continue, and flag it in the ship summary as an exploratory milestone (explicit user override, recorded so future audits see this wasn't a bug).
+Exit 0 means the commits mutually revert — N commits, zero net change. Warn: "N=X commits, diff net-zero. Push milestone anyway? [y/N]" default No. Answer No → abort (the "shipment" is empty). Answer Yes → continue, and flag it in the ship summary as an exploratory milestone (explicit user override, recorded so future audits see this wasn't a bug). The squash commit in 7e then needs `git commit --allow-empty`: after the soft reset nothing is staged, and a plain commit stops with "nothing to commit".
 
 ### 7d. Push history branch (all N ≥ 1)
 
@@ -446,7 +446,7 @@ Exit 0 means the commits mutually revert — N commits, zero net change. Warn: "
 git push origin <session-branch>:refs/heads/history/session-<TAG>
 ```
 
-Preserves the pre-squash commit trail for audit / blame drill-down. Push even for N=1 so every ship has a corresponding history branch — mainline `Session:` trailers stay grep-symmetric (every trailer resolves to a real branch).
+Preserves the pre-squash commit trail for audit / blame drill-down. Push before the soft reset in 7e, and if the push fails, stop — never reset first. A rejected (non-fast-forward) push means the branch already holds commits HEAD does not contain, typically an earlier ship under the same TAG: pick a new TAG (a `-2` suffix works), never force. Push even for N=1 so every ship has a corresponding history branch — mainline `Session:` trailers stay grep-symmetric (every trailer resolves to a real branch).
 
 Retention: history branches accumulate. Add a periodic prune (e.g., a weekly cron that deletes `history/session-*` refs older than N months, with a `keep/` prefix as opt-out). Otherwise `refs/heads` grows unboundedly.
 
@@ -494,8 +494,11 @@ Expected:
 - HEAD is **exactly 1 commit ahead** of `origin/main`
 - Message contains the `Session:` trailer, and `Squashes:` when N>1
 - Subject is descriptive (not `tmp:`, `wip`, or a placeholder)
+- The squashed commit holds exactly the reviewed content: `git rev-parse HEAD^{tree}` equals the tree of the history branch tip pushed in 7d. A difference means something was staged between the soft reset and the commit — back out to the history tip, commit the change on its own, rerun the gate and the re-review rule
 
 Any mismatch → abort ship, fix manually, retry.
+
+7b–7f are deterministic, so they are a good candidate for a small helper script (checks, history push, trailer lines, soft reset, post-commit verification). If your setup has commit-time gates that key on the commit command itself, keep the final `git commit` as a command typed directly rather than inside the script, so the gates still see it.
 
 ---
 
